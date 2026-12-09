@@ -1,0 +1,44 @@
+# Local secrets, credentials and recovery material
+.env
+.env.*
+*.env
+secrets/
+credentials/
+*.key
+*.pem
+*.pfx
+*.p12
+*.ppk
+*.bek
+*.kdbx
+credentials.json
+restic.password
+BitLocker Recovery Key*.txt
+id_*
+known_hosts
+known_hosts.old
+ssh_config
+
+# Deployment media, hardware state, application data and backups
+*.iso
+*.vhd
+*.vhdx
+*.avhd
+*.avhdx
+*.vmcx
+*.vmrs
+*.vmgs
+data/
+uploads/
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# Local evidence and editor or OS artifacts
+*.log
+.codex-attachments/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
