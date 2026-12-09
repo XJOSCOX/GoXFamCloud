@@ -6,9 +6,10 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 | --- | --- | --- |
 | P0 — Planning and architecture | **Completed** | Owner reviewed and accepted `f36da49`. |
 | P1 — Host and storage | **Completed** | Owner reviewed and accepted `d6cab4e`. Host resources, restricted D: layout, both dynamic VHDXs and the powered-off Hyper-V VM were verified. |
-| P2 — Ubuntu and security | **Completed** | Installed Ubuntu, verified the persistent guarded data mount, and validated key-only SSH, scoped UFW and automatic security updates after a guest reboot. |
-| P3 — Docker infrastructure | Awaiting approval | Review and approve P2 before installing Docker. |
-| P4–P7 | Pending | Each phase starts only after the preceding phase is completed and approved. |
+| P2 — Ubuntu and security | **Completed** | Owner reviewed and accepted `8145795`. Verified the persistent guarded data mount, key-only SSH, scoped UFW and automatic security updates after a guest reboot. |
+| P3 — Docker infrastructure | **Completed** | Verified guarded Docker and containerd storage, the root-only Docker socket, unchanged firewall and TCP listeners, and native Compose restart behavior. |
+| P4 — Cloud applications | Awaiting approval | Owner review of P3 is required before deploying applications. |
+| P5–P7 | Pending | Each phase starts only after the preceding phase is completed and approved. |
 | P8 — Independent backups and disk encryption | Deferred | External SSD and separate approval required. |
 | P9 — Future expansion and final migration | Pending | Requires P8 recovery evidence and owner-approved migration scope. |
 
@@ -30,4 +31,12 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 - After the guest reboot, DHCP assigned a new address. The existing host key matched before the Windows `goxfamcloud` SSH alias was updated. A fresh key-only login verified the live ext4 UUID against `/etc/fstab`, the same **821,020,155,904 usable bytes**, and the unchanged UFW policy.
 - Ubuntu's security update log recorded a successful upgrade run, followed by a run with no eligible unattended upgrades. Both APT timers were active after reboot and the effective unattended-reboot setting was false.
 
-**Next decision is owner approval to start P3.**
+## P3 evidence — December 9, 2026
+
+- Docker Engine and CLI **29.10.1**, containerd **2.4.2** and Compose **5.8.1** were installed from Docker's signed Ubuntu `noble/stable` APT repository. The signing key is scoped to that source with `Signed-By`. [Docker's Ubuntu installation guide](https://docs.docker.com/engine/install/ubuntu/)
+- Docker data persists at `/srv/goxfamcloud/data/docker` and containerd data at `/srv/goxfamcloud/data/containerd`. Docker uses the containerd image store. `containerd.service`, `docker.socket` and `docker.service` are ordered after and bound to the UUID-backed mount. Their shared pre-start guard requires the expected writable ext4 mount and confirms that both runtime directories belong to it. Private mount-namespace checks passed for missing, incorrect and read-only mounts, and the actual data mount stayed online. [Docker's containerd image store](https://docs.docker.com/engine/storage/containerd/)
+- A network-isolated BusyBox container managed by Compose returned after a Docker service restart through `restart: unless-stopped`. The test used `busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec`. The synthetic container was removed after the test.
+- Initial startup exposed a loopback listener from containerd's unused Kubernetes CRI streaming plugin. The plugin was disabled, and a fresh synthetic container ran successfully with the final configuration. `containerd.service`, `docker.socket` and `docker.service` finished active and enabled. `/run/docker.sock` is owned by `root:root` with mode `0600`. The final check found no runtime TCP listener, no default Docker bridge and no runtime data in `/var/lib/docker` or `/var/lib/containerd`. [containerd CRI configuration](https://github.com/containerd/containerd/blob/main/docs/cri/config.md)
+- The live UFW policy, IPv4 and IPv6 firewall rules, forwarding flags and TCP listener inventory matched the pre-start baseline. Docker's default bridge, firewall rule management, IP forwarding and userland proxy are off. Application networking and port exposure require review before publication. [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
+
+**Next decision is owner approval to start P4.**
