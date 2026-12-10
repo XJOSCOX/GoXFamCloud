@@ -1,0 +1,73 @@
+name: goxfamcloud-nextcloud
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging: {driver: local}
+  networks: [private]
+
+x-nextcloud: &nextcloud
+  <<: *runtime
+  image: docker.io/library/nextcloud:35.0.3-apache@sha256:8b59ac6b521409e84ae084429f1cc9e4b381aa39d836ac38f7a03e9fb913fd9f
+  volumes:
+    - ./html:/var/www/html
+    - ./files:/var/www/html/data
+
+services:
+  nextcloud:
+    <<: *nextcloud
+    environment:
+      POSTGRES_HOST: database
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the private database password}
+      REDIS_HOST: cache
+      NEXTCLOUD_ADMIN_USER: p4-lab
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:?Set the private test password}
+      NEXTCLOUD_TRUSTED_DOMAINS: nextcloud
+    mem_limit: 1536m
+    cpus: 1
+    depends_on:
+      database: {condition: service_healthy}
+      cache: {condition: service_healthy}
+
+  cron:
+    <<: *nextcloud
+    entrypoint: /cron.sh
+    mem_limit: 640m
+    cpus: 0.25
+    depends_on: [nextcloud]
+
+  database:
+    <<: *runtime
+    image: docker.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_USER: nextcloud
+      POSTGRES_DB: nextcloud
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the private database password}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    mem_limit: 768m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, pg_isready, -U, nextcloud, -d, nextcloud]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  cache:
+    <<: *runtime
+    image: docker.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    volumes:
+      - ./redis:/data
+    mem_limit: 192m
+    cpus: 0.25
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  private:
+    internal: true

@@ -1,0 +1,19 @@
+{
+  "ffmpeg": { "threads": 2, "transcode": "required" },
+  "job": {
+    "thumbnailGeneration": { "concurrency": 1 },
+    "metadataExtraction": { "concurrency": 1 },
+    "smartSearch": { "concurrency": 1 },
+    "faceDetection": { "concurrency": 1 },
+    "videoConversion": { "concurrency": 1 }
+  },
+  "machineLearning": {
+    "enabled": true,
+    "urls": ["http://immich-machine-learning:3003"],
+    "clip": { "enabled": true, "modelName": "ViT-B-32__openai" },
+    "facialRecognition": { "enabled": true, "modelName": "buffalo_l" },
+    "ocr": { "enabled": false }
+  },
+  "map": { "enabled": false },
+  "newVersionCheck": { "enabled": false }
+}

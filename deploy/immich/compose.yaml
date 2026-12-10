@@ -1,0 +1,73 @@
+name: goxfamcloud-immich
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging: {driver: local}
+  networks: [private]
+
+services:
+  immich-server:
+    <<: *runtime
+    image: ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+    env_file: .env
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: redis
+      IMMICH_CONFIG_FILE: /config/immich.json
+    volumes:
+      - ./media:/data
+      - ./immich.json:/config/immich.json:ro
+    mem_limit: 6g
+    cpus: 3
+    depends_on:
+      database: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  immich-machine-learning:
+    <<: *runtime
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91
+    environment:
+      HF_HUB_OFFLINE: "1"
+      MACHINE_LEARNING_WORKERS: "1"
+    volumes:
+      - ./models:/cache
+    mem_limit: 2g
+    cpus: 1.5
+
+  database:
+    <<: *runtime
+    image: ghcr.io/immich-app/postgres:17-vectorchord1.5.0-pgvector0.8.7@sha256:d00cde6e900a6d0bf4e17bc8301f06ff7689163f4201060b6524a704d4d790f0
+    environment:
+      POSTGRES_USER: immich
+      POSTGRES_DB: immich
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set the private database password}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    shm_size: 128m
+    mem_limit: 1g
+    cpus: 0.75
+    healthcheck:
+      test: [CMD, pg_isready, -U, immich, -d, immich]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    <<: *runtime
+    image: docker.io/valkey/valkey:9.1.5@sha256:92ba8a0e8a8830667bf251bf1784f154bbe9ac3087d80d2c65463ac079f4397e
+    volumes:
+      - ./valkey:/data
+    mem_limit: 256m
+    cpus: 0.25
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  private:
+    internal: true

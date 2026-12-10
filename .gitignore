@@ -2,6 +2,7 @@
 .env
 .env.*
 *.env
+.p4-admin
 secrets/
 credentials/
 *.key
