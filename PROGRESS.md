@@ -11,7 +11,7 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 | P4 — Cloud applications | **Completed** | Owner accepted `e32e123`. Immich, Nextcloud and Samba passed synthetic persistence and private-network checks. |
 | P5 — Private networking and file access | **Completed** | Owner accepted `ceb061d`. Private HTTPS, encrypted Windows SMB, signed Galaxy SMB and denied access outside Tailscale were verified. |
 | P6 — Accounts and automatic synchronization | **Completed** | Owner accepted `f89ded5`. Permanent accounts, Nextcloud TOTP and recovery, family sharing, native mobile uploads and scoped Windows sync were verified. |
-| P7 — Operational readiness and portability | In progress | Host and guest health monitors and both Hyper-V policies are configured. Integrated startup acceptance is pending. |
+| P7 — Operational readiness and portability | **Completed** | Integrated Windows restart and Galaxy cellular checks before Windows sign-in passed. Awaiting owner review. |
 | P8 — Independent backups and disk encryption | Deferred | External SSD and separate approval required. |
 | P9 — Future expansion and final migration | Pending | Requires P8 recovery evidence and owner-approved migration scope. |
 
@@ -86,4 +86,7 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 - After the guest-only restart, Docker, Samba, Tailscale and the guest health timer came up. Both web sockets were inactive and the private endpoints returned 502. Their startup is now tied to `multi-user.target` after Docker, resolving the conflict between Docker's normal service startup and early socket ordering. The sockets retain their data mount and Docker dependencies and their loopback listeners. Both sockets are now active and enabled, the guarded guest check passed, both private HTTPS endpoints returned healthy responses, and the private SMB port accepted a connection. [systemd socket dependencies](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html)
 - [Operations and replacement-host procedure](OPERATIONS.md) covers health notifications, the deployment inventory and registering the existing VM on a compatible host with D: intact.
 
-**Next acceptance check:** An owner-approved Windows restart and phone verification before Windows sign-in.
+- In the single approved Windows restart, CROSSHEROX booted at 19:37 CST. The owner confirmed Immich, Nextcloud Files and the GoXFamCloud Samba family share all opened on the Galaxy over cellular with Tailscale active, while Windows remained at its sign-in screen. After sign-in, Windows verified the VM was running with both configured VHDXs present on healthy D:, the SYSTEM health task returned 0, and both private HTTPS health checks and the private SMB connection passed.
+- The Default Switch assigned a new Windows-side management address after the restart. Ubuntu's source-restricted SSH rule therefore needs the exact-address update in the operations procedure before the next Windows SSH session. VMConnect remains available for console management.
+
+**Next decision:** Review P7. P8 stays deferred until the external SSD is available.
