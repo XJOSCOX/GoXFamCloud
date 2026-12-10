@@ -37,6 +37,7 @@ backups/
 *.dump
 
 # Local evidence and editor or OS artifacts
+GoXFamCloud-Sync.lnk
 *.log
 .codex-attachments/
 .vscode/
