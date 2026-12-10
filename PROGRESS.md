@@ -11,7 +11,7 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 | P4 — Cloud applications | **Completed** | Owner accepted `e32e123`. Immich, Nextcloud and Samba passed synthetic persistence and private-network checks. |
 | P5 — Private networking and file access | **Completed** | Owner accepted `ceb061d`. Private HTTPS, encrypted Windows SMB, signed Galaxy SMB and denied access outside Tailscale were verified. |
 | P6 — Accounts and automatic synchronization | **Completed** | Owner accepted `f89ded5`. Permanent accounts, Nextcloud TOTP and recovery, family sharing, native mobile uploads and scoped Windows sync were verified. |
-| P7 — Operational readiness and portability | **Completed** | Integrated Windows restart and Galaxy cellular checks before Windows sign-in passed. Awaiting owner review. |
+| P7 — Operational readiness and portability | **Completed** | Owner reviewed and accepted `60d7bb3`. Integrated Windows restart and Galaxy cellular checks before Windows sign-in passed. |
 | P8 — Independent backups and disk encryption | Deferred | External SSD and separate approval required. |
 | P9 — Future expansion and final migration | Pending | Requires P8 recovery evidence and owner-approved migration scope. |
 
@@ -87,6 +87,6 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 - [Operations and replacement-host procedure](OPERATIONS.md) covers health notifications, the deployment inventory and registering the existing VM on a compatible host with D: intact.
 
 - In the single approved Windows restart, CROSSHEROX booted at 19:37 CST. The owner confirmed Immich, Nextcloud Files and the GoXFamCloud Samba family share all opened on the Galaxy over cellular with Tailscale active, while Windows remained at its sign-in screen. After sign-in, Windows verified the VM was running with both configured VHDXs present on healthy D:, the SYSTEM health task returned 0, and both private HTTPS health checks and the private SMB connection passed.
-- The Default Switch assigned a new Windows-side management address after the restart. Ubuntu's source-restricted SSH rule therefore needs the exact-address update in the operations procedure before the next Windows SSH session. VMConnect remains available for console management.
+- After owner acceptance, VMConnect confirmed the new Windows Default Switch source and Ubuntu guest address. A fresh Windows SSH login passed with the existing pinned Ed25519 host key and public-key authentication. The obsolete source rule was then removed. UFW remained active with default-deny incoming and one exact Windows-source rule for TCP 22 on `eth0`. The protected Windows SSH alias now uses the verified guest address and retains its host-key pin.
 
-**Next decision:** Review P7. P8 stays deferred until the external SSD is available.
+**Next phase:** P8 stays deferred until the external SSD is available.
