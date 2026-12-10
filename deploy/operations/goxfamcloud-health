@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+guard=/usr/local/sbin/goxfamcloud-require-data
+nextcloud=goxfamcloud-nextcloud-nextcloud-1
+state=${STATE_DIRECTORY:-/var/lib/goxfamcloud-health}
+owner=${GOXFAMCLOUD_HEALTH_OWNER:-}
+if [[ -z $owner && -r /etc/default/goxfamcloud-health ]]; then
+  . /etc/default/goxfamcloud-health
+  owner=${GOXFAMCLOUD_HEALTH_OWNER:-}
+fi
+[[ $owner =~ ^[a-zA-Z0-9_.@-]+$ ]]
+
+notify() {
+  timeout 15s docker exec -u www-data "$nextcloud" php occ notification:generate --no-interaction "$owner" "$1" --long-message="$2" --object-type=goxfamcloud-health --object-id="$3" >/dev/null
+}
+
+storage_level() {
+  if (( $1 * 100 >= ($1 + $2) * 90 )); then
+    echo critical
+  elif (( $1 * 100 >= ($1 + $2) * 80 )); then
+    echo warning
+  fi
+}
+
+case "${1:-}" in
+  --test-delivery)
+    [[ -z $(storage_level 79 21) && $(storage_level 80 20) == warning ]]
+    [[ $(storage_level 89 11) == warning && $(storage_level 90 10) == critical ]]
+    "$guard"
+    notify 'GoXFamCloud guest alert test' 'This is the P7 delivery check. Storage thresholds are 80% warning and 90% critical.' test
+    echo 'P7_GUEST_THRESHOLDS_AND_DELIVERY_COMMAND_PASS'
+    exit 0
+    ;;
+  ''|--check) ;;
+  *) exit 2 ;;
+esac
+
+keys=()
+details=()
+add() {
+  keys+=("$1:$2")
+  details+=("$1: $3")
+}
+
+check_space() {
+  local mount=$1 label=$2 used available level
+  if ! read -r used available < <(df -k --output=used,avail -- "$mount" | tail -n 1) ||
+      [[ ! $used =~ ^[0-9]+$ || ! $available =~ ^[0-9]+$ ]] ||
+      (( used + available == 0 )); then
+    add critical "$label-storage-query" "Could not read free space on $mount"
+    return
+  fi
+  level=$(storage_level "$used" "$available")
+  if [[ -n $level ]]; then
+    add "$level" "$label-storage" "$mount storage is $((100 * used / (used + available)))% used"
+  fi
+}
+
+check_space / system
+available=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+if (( available < 1048576 )); then
+  add critical memory 'Guest RAM available fell below 1 GiB'
+elif (( available < 2097152 )); then
+  add warning memory 'Guest RAM available fell below 2 GiB'
+fi
+if journalctl -k -b --since '15 minutes ago' -p err --no-pager --grep='EXT4-fs error|Buffer I/O error|blk_update_request.*I/O error|critical medium error' >/dev/null; then
+  add critical disk 'Guest kernel recorded a storage I/O or ext4 error in the last 15 minutes'
+fi
+
+can_notify=false
+if "$guard" >/dev/null 2>&1; then
+  check_space /srv/goxfamcloud/data data
+  for unit in containerd.service docker.service docker.socket smbd.service tailscaled.service goxfamcloud-immich.socket goxfamcloud-nextcloud.socket; do
+    systemctl is-active --quiet "$unit" || add critical "$unit" "$unit is inactive"
+  done
+
+  if curl -fsS --max-time 5 http://127.0.0.1:12283/api/server/ping 2>/dev/null |
+      jq -e '.res == "pong"' >/dev/null; then
+    :
+  else
+    add critical immich-endpoint 'Immich did not return its healthy response'
+  fi
+  if curl -fsS --max-time 5 -H "Host: ${GOXFAMCLOUD_NEXTCLOUD_HOST:?Set the existing private Nextcloud hostname}" http://127.0.0.1:18080/status.php 2>/dev/null |
+      jq -e '.installed and (.maintenance | not) and (.needsDbUpgrade | not)' >/dev/null; then
+    can_notify=true
+  else
+    add critical nextcloud-endpoint 'Nextcloud did not return its healthy response'
+  fi
+  if ! timeout 6s tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null; then
+    add critical tailnet-session 'Tailscale does not report an active tailnet session'
+  fi
+
+  if systemctl is-active --quiet docker.service; then
+    for container in goxfamcloud-immich-{immich-server,immich-machine-learning,database,redis}-1 goxfamcloud-nextcloud-{nextcloud,cron,database,cache}-1; do
+      observed=$(timeout 4s docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || :)
+      case "$observed" in
+        'running healthy'|'running starting'|'running ') ;;
+        *) add critical "$container" "$container is unavailable or unhealthy" ;;
+      esac
+    done
+  fi
+else
+  add critical data-guard 'The data filesystem guard refused the mount; application checks were skipped'
+fi
+
+if [[ ${1:-} == --check ]]; then
+  if (("${#details[@]}")); then printf '%s\n' "${details[@]}" >&2; exit 1; fi
+  echo 'P7_GUEST_HEALTH_PASS'
+  exit 0
+fi
+
+signature=
+if (("${#keys[@]}")); then signature=$(printf '%s\n' "${keys[@]}" | sort); fi
+if [[ $signature != "$(cat "$state/observed" 2>/dev/null || :)" ]]; then
+  if (("${#details[@]}")); then
+    printf '%s\n' "${details[@]}" | logger -p daemon.warning -t goxfamcloud-health
+  else
+    logger -t goxfamcloud-health 'All monitored guest checks recovered'
+  fi
+  printf '%s\n' "$signature" > "$state/observed"
+fi
+
+if $can_notify && [[ $signature != "$(cat "$state/notified" 2>/dev/null || :)" ]]; then
+  message='All monitored guest checks recovered.'
+  if (("${#details[@]}")); then message=$(printf '%s\n' "${details[@]}"); fi
+  if notify 'GoXFamCloud guest health' "$message" guest; then
+    printf '%s\n' "$signature" > "$state/notified"
+  else
+    logger -p daemon.warning -t goxfamcloud-health 'Owner notification could not be delivered; the next check will retry'
+  fi
+fi

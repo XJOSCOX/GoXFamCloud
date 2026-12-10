@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GoXFamCloud guest health and notify the owner
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/goxfamcloud-health
+ExecStart=/usr/local/sbin/goxfamcloud-health
+StateDirectory=goxfamcloud-health
+StateDirectoryMode=0700
+TimeoutStartSec=75

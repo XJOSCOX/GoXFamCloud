@@ -10,8 +10,8 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 | P3 — Docker infrastructure | **Completed** | Owner accepted `0697869`. Verified guarded Docker and containerd storage, the root-only Docker socket, unchanged firewall and TCP listeners, and native Compose restart behavior. |
 | P4 — Cloud applications | **Completed** | Owner accepted `e32e123`. Immich, Nextcloud and Samba passed synthetic persistence and private-network checks. |
 | P5 — Private networking and file access | **Completed** | Owner accepted `ceb061d`. Private HTTPS, encrypted Windows SMB, signed Galaxy SMB and denied access outside Tailscale were verified. |
-| P6 — Accounts and automatic synchronization | **Completed** | Permanent accounts, Nextcloud TOTP and recovery, family sharing, native mobile uploads and scoped Windows sync were verified. |
-| P7 — Operational readiness and portability | Awaiting approval | Owner review of P6 is required before changing startup, recovery or notifications. |
+| P6 — Accounts and automatic synchronization | **Completed** | Owner accepted `f89ded5`. Permanent accounts, Nextcloud TOTP and recovery, family sharing, native mobile uploads and scoped Windows sync were verified. |
+| P7 — Operational readiness and portability | In progress | Host and guest health monitors and both Hyper-V policies are configured. Integrated startup acceptance is pending. |
 | P8 — Independent backups and disk encryption | Deferred | External SSD and separate approval required. |
 | P9 — Future expansion and final migration | Pending | Requires P8 recovery evidence and owner-approved migration scope. |
 
@@ -77,4 +77,13 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 - Immich is designated for the Galaxy Camera album's photos and videos. Nextcloud's Android automatic upload is for a separate Documents subfolder with **Keep in original folder** selected. Leave Camera, screenshots and other media folders disabled in Nextcloud to avoid duplicate uploads. [Immich Mobile Backup](https://docs.immich.app/features/mobile-backup/) · [Nextcloud mobile and desktop synchronization](https://docs.nextcloud.com/server/stable/user_manual/en/files/desktop_mobile_sync.html)
 - Nextcloud Desktop syncs changes and deletions in both directions. Deleting a file inside the sync pair can delete it on the server and other synced desktops. Keep archival originals outside that pair if they must survive those deletions. On Android, keep the source files and avoid using free-up-space or delete-after-upload actions for these copies.
 
-**Next decision is owner approval to start P7.**
+## P7 evidence — December 9, 2026
+
+- Verified the original Generation 2 VM, Default Switch, fixed 16 GiB RAM and 8 vCPUs. Its configuration and two standalone dynamic VHDXs reside under the approved D: paths. The 64 GiB system and 880,000,000,000-byte data disks retain their original SCSI slots. D: was healthy, unlocked and had 1.166 TB free during preflight.
+- Windows registered the local health task under SYSTEM. Its most recent run returned 0, and the synthetic 80%/90% threshold test wrote an Application event and successfully submitted the owner message.
+- Ubuntu verified the data UUID guard, active startup dependencies and all eight application containers using `unless-stopped`. Docker and containerd report `Restart=always`. Samba and Tailscale report `Restart=on-failure`. The guest health check passed, the 80%/90% boundary test generated a Nextcloud notification and systemd enabled the health timer.
+- Hyper-V saved automatic start and a 45-second delay online. It rejected changing the stop policy while the VM was running with error `0x80041001`. After the owner paused transfers, the native Shutdown integration service stopped Ubuntu gracefully. Applying the stop policy while Ubuntu was off succeeded. Hyper-V readback now shows `Start`, 45 seconds and `ShutDown`, and the VM returned to Running.
+- After the guest-only restart, Docker, Samba, Tailscale and the guest health timer came up. Both web sockets were inactive and the private endpoints returned 502. Their startup is now tied to `multi-user.target` after Docker, resolving the conflict between Docker's normal service startup and early socket ordering. The sockets retain their data mount and Docker dependencies and their loopback listeners. Both sockets are now active and enabled, the guarded guest check passed, both private HTTPS endpoints returned healthy responses, and the private SMB port accepted a connection. [systemd socket dependencies](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html)
+- [Operations and replacement-host procedure](OPERATIONS.md) covers health notifications, the deployment inventory and registering the existing VM on a compatible host with D: intact.
+
+**Next acceptance check:** An owner-approved Windows restart and phone verification before Windows sign-in.

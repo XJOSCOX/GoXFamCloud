@@ -1,9 +1,14 @@
 [Unit]
 Description=GoXFamCloud Immich loopback socket
+# Docker starts after basic.target. An early sockets.target dependency would create a boot ordering cycle.
+DefaultDependencies=no
+Requires=sysinit.target
 RequiresMountsFor=/srv/goxfamcloud/data
 BindsTo=srv-goxfamcloud-data.mount docker.service
-After=srv-goxfamcloud-data.mount docker.service
+After=sysinit.target srv-goxfamcloud-data.mount docker.service
 PartOf=docker.service
+Before=shutdown.target
+Conflicts=shutdown.target
 
 [Socket]
 ListenStream=127.0.0.1:12283
@@ -11,4 +16,4 @@ Service=goxfamcloud-web-proxy@immich.service
 ExecStartPre=/usr/local/sbin/goxfamcloud-require-data
 
 [Install]
-WantedBy=sockets.target
+WantedBy=multi-user.target
