@@ -1,0 +1,14 @@
+[Unit]
+Description=GoXFamCloud Nextcloud loopback socket
+RequiresMountsFor=/srv/goxfamcloud/data
+BindsTo=srv-goxfamcloud-data.mount docker.service
+After=srv-goxfamcloud-data.mount docker.service
+PartOf=docker.service
+
+[Socket]
+ListenStream=127.0.0.1:18080
+Service=goxfamcloud-web-proxy@nextcloud.service
+ExecStartPre=/usr/local/sbin/goxfamcloud-require-data
+
+[Install]
+WantedBy=sockets.target

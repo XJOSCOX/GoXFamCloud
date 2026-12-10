@@ -8,9 +8,10 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 | P1 — Host and storage | **Completed** | Owner reviewed and accepted `d6cab4e`. Host resources, restricted D: layout, both dynamic VHDXs and the powered-off Hyper-V VM were verified. |
 | P2 — Ubuntu and security | **Completed** | Owner reviewed and accepted `8145795`. Verified the persistent guarded data mount, key-only SSH, scoped UFW and automatic security updates after a guest reboot. |
 | P3 — Docker infrastructure | **Completed** | Owner accepted `0697869`. Verified guarded Docker and containerd storage, the root-only Docker socket, unchanged firewall and TCP listeners, and native Compose restart behavior. |
-| P4 — Cloud applications | **Completed** | Immich, Nextcloud and Samba passed synthetic persistence and private-network checks. |
-| P5 — Private networking and file access | Awaiting approval | Owner review of P4 is required before configuring private remote access. |
-| P6–P7 | Pending | Each phase starts only after the preceding phase is completed and approved. |
+| P4 — Cloud applications | **Completed** | Owner accepted `e32e123`. Immich, Nextcloud and Samba passed synthetic persistence and private-network checks. |
+| P5 — Private networking and file access | **Completed** | Private HTTPS, encrypted Windows SMB, signed Galaxy SMB and denied access outside Tailscale were verified. The disposable test login was retired. |
+| P6 — Accounts and automatic synchronization | Awaiting approval | Owner review of P5 is required before setting up permanent user accounts or synchronization. |
+| P7 — Operational readiness and portability | Pending | Requires P6 completion and approval. |
 | P8 — Independent backups and disk encryption | Deferred | External SSD and separate approval required. |
 | P9 — Future expansion and final migration | Pending | Requires P8 recovery evidence and owner-approved migration scope. |
 
@@ -51,4 +52,16 @@ Use [MASTER_PLAN.md](MASTER_PLAN.md) for the approved design, scope and completi
 - Verified the UUID guard, root-only Docker socket, unchanged scoped UFW policy and disabled IPv4 and IPv6 forwarding. Both Docker networks were internal, every container had zero published ports, and Samba's listener was restricted to guest loopback. Available guest memory was 14,130 MiB after the checks. This was a light-load observation.
 - The Immich probe now resolves the container address after a restart. The Nextcloud probe uses the configured internal host name. Smart Search and facial recognition are enabled with the cached CPU models. Positive face grouping and exact Windows and Samsung client checks were outside the synthetic P4 tests.
 
-**Next decision is owner approval to start P5.**
+## P5 evidence — December 9, 2026
+
+- The approved endpoints are `goxfamcloud-immich` and `goxfamcloud-nextcloud` on HTTPS TCP 443 and `goxfamcloud-smb` on TCP 445. Ubuntu uses the official Tailscale package in userspace mode. The [systemd socket units](deploy/tailscale) stage private web backends on guest loopback without publishing Docker ports. Samba keeps its existing loopback listener. [Tailscale Services](https://tailscale.com/docs/features/tailscale-services)
+- Client rules are scoped to the existing approved Windows and Samsung devices. Windows uses a per-mapping SMB encryption requirement. Samsung My Files uses the signed SMB dialect it supports within the tailnet. Owner sign-in and Service host approval are required before live endpoint checks. [Windows SMB client encryption](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-interception-defense)
+- Immich's ping and Nextcloud's status passed through the loopback sockets after the mount preflight was moved outside the proxies' read-only systemd sandbox. The proxy processes retain the sandbox. MagicDNS and HTTPS certificates were already enabled. With owner approval, two exact-device grants and six access tests were saved. The tests cover both IP versions for the authorized clients and denial for other ports and a separate unapproved device record.
+- The owner signed in to the existing tailnet and approved the three Service hosts. The authorized Windows client resolved the Service names, validated both HTTPS certificates with TLS 1.3, and received healthy HTTP 200 responses. Nextcloud retained its prior trusted domains and added its private HTTPS name and canonical URL for reverse-proxy use.
+- The direct Windows-to-guest path still accepted SSH. It refused or did not answer the tested web, SMB, database, cache and backend TCP ports. Windows mapped the private family share with SMB encryption and integrity required and read back a synthetic file byte-for-byte.
+- Samba reported Windows SMB 3.1.1 with full AES-128-GCM encryption and AES-128-GMAC signing. The Galaxy S25 Ultra authenticated in Samsung My Files with SMB 2.1 and full HMAC-SHA256 signing. Its SMB session depends on the Tailscale tunnel for encryption in transit. The owner reported that the cellular access attempt failed with Tailscale disconnected.
+- Guest verification passed the storage UUID guard and found the three expected Serve services, no Funnel or direct Serve TCP entries, no advertised routes or exit node, and disabled IPv4 and IPv6 forwarding. UFW retained its single Windows-only SSH rule. The two web backends and Samba listened only on IPv4 loopback. P5 made no router forwarding changes.
+- To map the family share again after choosing a permanent username in P6, use Windows' per-mapping `/REQUIREPRIVACY /REQUIREINTEGRITY` flags with the private SMB service's fully qualified name. These flags apply to the GoXFamCloud mapping. In My Files, the saved connection's display name is independent of the Samba username.
+- Removed the synthetic Windows file, the temporary Windows mapping and the disposable Samba login after validation.
+
+**Next decision is owner approval to start P6.**

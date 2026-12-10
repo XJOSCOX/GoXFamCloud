@@ -1,0 +1,16 @@
+[Unit]
+Description=GoXFamCloud %i loopback proxy
+RequiresMountsFor=/srv/goxfamcloud/data
+BindsTo=srv-goxfamcloud-data.mount docker.service
+After=srv-goxfamcloud-data.mount docker.service
+
+[Service]
+# Validate the real mount before starting the proxy in its read-only sandbox.
+ExecStartPre=+/usr/local/sbin/goxfamcloud-require-data
+ExecStart=/bin/sh -ec 'case "%i" in immich) container=goxfamcloud-immich-immich-server-1; port=2283;; nextcloud) container=goxfamcloud-nextcloud-nextcloud-1; port=80;; *) exit 2;; esac; ip=$(/usr/bin/docker inspect --type container -f "{{if .State.Running}}{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}{{end}}" "$$container"); case "$$ip" in ""|*[!0-9.]*) exit 1;; esac; exec /usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15s "$$ip:$$port"'
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
